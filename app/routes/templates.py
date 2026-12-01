@@ -9,6 +9,43 @@ from app.models.category import Category
 templates_bp = Blueprint('templates', __name__, url_prefix='/templates')
 
 
+def _submitted_template():
+    name = request.form.get('name', '').strip()
+    description = request.form.get('description', '').strip()
+    icon = request.form.get('icon', 'collection').strip()
+    color = request.form.get('color', '#f59e0b')
+    if (not name or len(name) > 100 or len(description) > 500 or
+            len(icon) > 50 or not re.fullmatch(r'#[0-9a-fA-F]{6}', color)):
+        flash('Проверьте название, описание, иконку и цвет шаблона.', 'danger')
+        return None
+
+    names = request.form.getlist('habit_name')
+    frequencies = request.form.getlist('habit_frequency')
+    colors = request.form.getlist('habit_color')
+    if not 1 <= sum(bool(item.strip()) for item in names) <= 20:
+        flash('Добавьте от 1 до 20 привычек.', 'danger')
+        return None
+
+    items = []
+    for i, item_name in enumerate(names):
+        item_name = item_name.strip()
+        if not item_name:
+            continue
+        frequency = frequencies[i] if i < len(frequencies) else 'daily'
+        days = request.form.getlist(f'habit_days_{i}')
+        item_color = colors[i] if i < len(colors) else '#0d6efd'
+        if (len(item_name) > 100 or not re.fullmatch(r'#[0-9a-fA-F]{6}', item_color) or
+                frequency not in ('daily', 'weekly') or
+                (frequency == 'weekly' and (not days or len(days) != len(set(days)) or
+                 any(day not in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun') for day in days)))):
+            flash('Проверьте название, цвет и расписание привычки.', 'danger')
+            return None
+        items.append(dict(name=item_name, frequency=frequency, color=item_color,
+                          target_days=days if frequency == 'weekly' else []))
+
+    return dict(name=name, description=description, icon=icon, color=color), items
+
+
 @templates_bp.route('/')
 @login_required
 def index():
@@ -26,59 +63,46 @@ def index():
 @login_required
 def create():
     if request.method == 'POST':
-        name = request.form.get('name', '').strip()
-        description = request.form.get('description', '').strip()
-        icon = request.form.get('icon', 'collection').strip()
-        color = request.form.get('color', '#f59e0b')
-        is_public = 'is_public' in request.form and current_user.is_moderator
-
-        if not name or len(name) > 100 or len(description) > 500 or len(icon) > 50 or not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
-            flash('Проверьте название, описание, иконку и цвет шаблона.', 'danger')
+        submitted = _submitted_template()
+        if submitted is None:
             return redirect(url_for('templates.create'))
-
-        habit_names = request.form.getlist('habit_name')
-        habit_frequencies = request.form.getlist('habit_frequency')
-        habit_colors = request.form.getlist('habit_color')
-        if not 1 <= sum(bool(item.strip()) for item in habit_names) <= 20:
-            flash('Добавьте от 1 до 20 привычек.', 'danger')
-            return redirect(url_for('templates.create'))
-        for i, h_name in enumerate(habit_names):
-            freq = habit_frequencies[i] if i < len(habit_frequencies) else 'daily'
-            days = request.form.getlist(f'habit_days_{i}')
-            item_color = habit_colors[i] if i < len(habit_colors) else '#0d6efd'
-            if h_name.strip() and (len(h_name.strip()) > 100 or
-                                   not re.fullmatch(r'#[0-9a-fA-F]{6}', item_color) or
-                                   freq not in ('daily', 'weekly') or
-                                   (freq == 'weekly' and (not days or len(days) != len(set(days)) or
-                                    any(d not in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun') for d in days)))):
-                flash('Проверьте название, цвет и расписание привычки.', 'danger')
-                return redirect(url_for('templates.create'))
+        details, items = submitted
 
         template = HabitTemplate(
-            name=name, description=description, icon=icon,
-            color=color, is_public=is_public, created_by=current_user.id,
+            **details, is_public='is_public' in request.form and current_user.is_moderator,
+            created_by=current_user.id,
         )
         db.session.add(template)
         db.session.flush()
-
-        for i, h_name in enumerate(habit_names):
-            h_name = h_name.strip()
-            if not h_name:
-                continue
-            freq = habit_frequencies[i] if i < len(habit_frequencies) else 'daily'
-            col = habit_colors[i] if i < len(habit_colors) else '#0d6efd'
-            item = TemplateHabit(
-                template_id=template.id, name=h_name,
-                frequency=freq, color=col,
-                target_days=request.form.getlist(f'habit_days_{i}') if freq == 'weekly' else [],
-            )
-            db.session.add(item)
+        db.session.add_all(TemplateHabit(template_id=template.id, **item) for item in items)
 
         db.session.commit()
         flash('Шаблон создан!', 'success')
         return redirect(url_for('templates.index'))
 
     return render_template('templates/form.html', title='Новый шаблон', template=None)
+
+
+@templates_bp.route('/<int:template_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit(template_id):
+    template = HabitTemplate.query.filter_by(id=template_id, created_by=current_user.id).first_or_404()
+    if request.method == 'POST':
+        submitted = _submitted_template()
+        if submitted is None:
+            return redirect(url_for('templates.edit', template_id=template.id))
+        details, items = submitted
+        for key, value in details.items():
+            setattr(template, key, value)
+        if current_user.is_moderator:
+            template.is_public = 'is_public' in request.form
+        for old_item in template.items.all():
+            db.session.delete(old_item)
+        db.session.add_all(TemplateHabit(template_id=template.id, **item) for item in items)
+        db.session.commit()
+        flash('Шаблон обновлён!', 'success')
+        return redirect(url_for('templates.view', template_id=template.id))
+    return render_template('templates/form.html', title='Редактирование шаблона', template=template)
 
 
 @templates_bp.route('/<int:template_id>')

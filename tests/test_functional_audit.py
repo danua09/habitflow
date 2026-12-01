@@ -81,6 +81,59 @@ def test_template_rejects_invalid_data_before_database_write(client, user):
     assert HabitTemplate.query.count() == 0
 
 
+def test_template_can_be_edited_without_losing_weekly_days(client, user):
+    login(client, user)
+    response = client.post('/templates/create', data={
+        'name': 'План', 'habit_name': 'Чтение', 'habit_frequency': 'weekly',
+        'habit_color': '#123456', 'habit_days_0': ['mon', 'fri'],
+    })
+    assert response.status_code == 302
+    template = HabitTemplate.query.filter_by(created_by=user.id).one()
+
+    response = client.get(f'/templates/{template.id}/edit')
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert 'value="Чтение"' in page
+    assert 'name="habit_days_0" value="mon"' in page
+    assert 'name="habit_days_0" value="fri"' in page
+
+    response = client.post(f'/templates/{template.id}/edit', data={
+        'name': 'Новый план', 'habit_name': ['Прогулка', 'Вода'],
+        'habit_frequency': ['weekly', 'daily'],
+        'habit_color': ['#123456', '#abcdef'], 'habit_days_0': ['tue', 'sat'],
+    })
+    assert response.status_code == 302
+    db.session.refresh(template)
+    assert template.name == 'Новый план'
+    assert [(item.name, item.target_days) for item in template.items.order_by('id')] == [
+        ('Прогулка', ['tue', 'sat']), ('Вода', []),
+    ]
+
+
+def test_template_edit_rejects_foreign_owner_and_invalid_changes(client, user):
+    login(client, user)
+    client.post('/templates/create', data={'name': 'Мой план', 'habit_name': 'Чтение'})
+    template = HabitTemplate.query.filter_by(created_by=user.id).one()
+    response = client.post(f'/templates/{template.id}/edit', data={
+        'name': 'Неверный', 'habit_name': 'Чтение', 'habit_frequency': 'weekly',
+        'habit_days_0': ['bad'],
+    })
+    assert response.status_code == 302
+    assert template.name == 'Мой план'
+
+    other = User(email='template-other@example.com', username='template-other',
+                 password_hash=bcrypt.generate_password_hash('password123').decode())
+    db.session.add(other)
+    db.session.commit()
+    client.get('/auth/logout')
+    login(client, other)
+    assert client.get(f'/templates/{template.id}/edit').status_code == 404
+    assert client.post(f'/templates/{template.id}/edit', data={
+        'name': 'Чужой', 'habit_name': 'Чтение',
+    }).status_code == 404
+    assert template.name == 'Мой план'
+
+
 def test_friend_request_requires_public_active_profile_and_pending_status(client, app, user):
     other = User(email='friend@example.com', username='friend',
                  password_hash=bcrypt.generate_password_hash('password123').decode())

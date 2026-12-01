@@ -32,6 +32,11 @@
                         <a href="{{ url_for('templates.view', template_id=t.id) }}" class="btn btn-sm btn-outline-secondary">
                             <i class="bi bi-eye"></i>
                         </a>
+                        {% if t.created_by == current_user.id %}
+                        <a href="{{ url_for('templates.edit', template_id=t.id) }}" class="btn btn-sm btn-outline-secondary" title="Редактировать">
+                            <i class="bi bi-pencil"></i>
+                        </a>
+                        {% endif %}
                         <form method="POST" action="{{ url_for('templates.apply', template_id=t.id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button class="btn btn-sm btn-primary" title="Применить">
@@ -68,6 +73,9 @@
                     <div class="d-flex gap-1">
                         <a href="{{ url_for('templates.view', template_id=t.id) }}" class="btn btn-sm btn-outline-secondary">
                             <i class="bi bi-eye"></i>
+                        </a>
+                        <a href="{{ url_for('templates.edit', template_id=t.id) }}" class="btn btn-sm btn-outline-secondary" title="Редактировать">
+                            <i class="bi bi-pencil"></i>
                         </a>
                         <form method="POST" action="{{ url_for('templates.apply', template_id=t.id) }}" class="d-inline">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
