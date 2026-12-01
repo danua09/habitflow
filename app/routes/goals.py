@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, redirect, url_for, flash
 from flask_login import login_required, current_user
+from sqlalchemy import or_
 from app.extensions import db
 from app.models.goal import Goal
 from app.models.habit import Habit
@@ -56,8 +57,13 @@ def create():
 def edit(goal_id):
     goal = Goal.query.filter_by(id=goal_id, user_id=current_user.id).first_or_404()
     form = GoalForm(obj=goal)
-    habits = current_user.habits.filter_by(is_archived=False).order_by(Habit.name).all()
-    form.habit_ids.choices = [(h.id, h.name) for h in habits]
+    linked_ids = [h.id for h in goal.habits.all()]
+    habits = current_user.habits.filter(
+        or_(Habit.is_archived.is_(False), Habit.id.in_(linked_ids))
+    ).order_by(Habit.name).all()
+    form.habit_ids.choices = [
+        (h.id, f'{h.name} (в архиве)' if h.is_archived else h.name) for h in habits
+    ]
 
     if form.validate_on_submit():
         goal.title = form.title.data
@@ -77,7 +83,7 @@ def edit(goal_id):
         return redirect(url_for('goals.index'))
 
     if form.habit_ids.data is None:
-        form.habit_ids.data = [h.id for h in goal.habits.all()]
+        form.habit_ids.data = linked_ids
 
     return render_template('goals/form.html', form=form, title='Редактирование', goal=goal)
 

@@ -80,7 +80,7 @@ def calendar(habit_id):
     habit = Habit.query.filter_by(id=habit_id, user_id=current_user.id).first_or_404()
 
     end_date = local_today()
-    start_date = end_date - timedelta(days=365)
+    start_date = end_date - timedelta(days=364)
 
     logs = HabitLog.query.filter(
         HabitLog.habit_id == habit.id,

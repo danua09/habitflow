@@ -24,6 +24,16 @@ def test_calendar_day_uses_minsk_timezone(app):
     assert local_date(datetime(2026, 12, 1, 22, 30)).isoformat() == '2026-12-02'
 
 
+def test_calendar_contains_exactly_365_days(client, user, habit):
+    login(client, user)
+    response = client.get(f'/tracking/calendar/{habit.id}')
+    assert response.status_code == 200
+    days = json.loads(re.search(r'const data = (\[.*?\]);', response.get_data(as_text=True)).group(1))
+    assert len(days) == 365
+    assert days[0]['date'] == (today() - timedelta(days=364)).isoformat()
+    assert days[-1]['date'] == today().isoformat()
+
+
 def test_statistics_rejects_invalid_period_and_excludes_future_days(client, user, habit):
     login(client, user)
     for value in ('abc', '-1', '1000000'):
@@ -139,6 +149,28 @@ def test_active_goal_excludes_archived_habit_from_progress(app, user, habit):
     habit.is_archived = True
     db.session.commit()
     assert goal.progress == 0
+
+
+def test_edit_goal_preserves_link_to_archived_habit(client, user, habit):
+    goal = Goal(user_id=user.id, title='Keep reading')
+    goal.habits.append(habit)
+    habit.is_archived = True
+    db.session.add(goal)
+    db.session.commit()
+    login(client, user)
+
+    response = client.get(f'/goals/{goal.id}/edit')
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert 'Утренняя зарядка (в архиве)' in page
+    assert re.search(rf'value="{habit.id}"[^>]*checked', page)
+
+    response = client.post(f'/goals/{goal.id}/edit', data={
+        'title': 'Keep reading daily', 'habit_ids': [str(habit.id)],
+    })
+    assert response.status_code == 302
+    assert db.session.get(Goal, goal.id).title == 'Keep reading daily'
+    assert [h.id for h in db.session.get(Goal, goal.id).habits.all()] == [habit.id]
 
 
 def test_api_create_habit_honors_archive_and_rejects_bad_days(client, user):
