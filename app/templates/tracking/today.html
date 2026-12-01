@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Сегодня — HabitFlow{% endblock %}
 {% block page_title %}Сегодня{% endblock %}
-{% block page_subtitle %}{{ today.strftime('%d.%m.%Y, %A') }}{% endblock %}
+{% block page_subtitle %}{{ today.strftime('%d.%m.%Y') }}<span class="subtitle-weekday">, {{ ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'][today.weekday()] }}</span>{% endblock %}
 
 {% block content %}
 <div class="stat-grid">

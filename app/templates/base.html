@@ -14,11 +14,16 @@
 <body>
     {% if current_user.is_authenticated %}
     <div class="app-layout">
-        <aside class="sidebar">
-            <a href="{{ url_for('tracking.today') }}" class="sidebar-brand">
-                <i class="bi bi-check2-circle"></i>
-                <span>HabitFlow</span>
-            </a>
+        <aside class="sidebar" id="site-navigation" aria-label="Основная навигация">
+            <div class="sidebar-header">
+                <a href="{{ url_for('tracking.today') }}" class="sidebar-brand">
+                    <i class="bi bi-check2-circle"></i>
+                    <span>HabitFlow</span>
+                </a>
+                <button type="button" class="sidebar-close" aria-label="Закрыть меню" onclick="closeMobileNav(true)">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
             <nav class="sidebar-nav">
                 <a href="{{ url_for('tracking.today') }}" class="{% if request.endpoint == 'tracking.today' %}active{% endif %}">
                     <i class="bi bi-calendar-check"></i>
@@ -72,10 +77,14 @@
                 </nav>
             </div>
         </aside>
+        <div class="sidebar-backdrop" onclick="closeMobileNav(true)" aria-hidden="true"></div>
 
         <main class="main-content">
             <div class="topbar">
-                <div>
+                <button type="button" class="mobile-menu-toggle" aria-label="Открыть меню" aria-controls="site-navigation" aria-expanded="false" onclick="toggleMobileNav()">
+                    <i class="bi bi-list"></i>
+                </button>
+                <div class="topbar-heading">
                     <h2>{% block page_title %}{% endblock %}</h2>
                     <div class="subtitle">{% block page_subtitle %}{% endblock %}</div>
                 </div>
@@ -141,6 +150,28 @@
             body: JSON.stringify({theme: next})
         });
     }
+    const mobileMenuButton = document.querySelector('.mobile-menu-toggle');
+    function closeMobileNav(returnFocus = false) {
+        document.body.classList.remove('mobile-nav-open');
+        mobileMenuButton?.setAttribute('aria-expanded', 'false');
+        mobileMenuButton?.setAttribute('aria-label', 'Открыть меню');
+        if (returnFocus) mobileMenuButton?.focus();
+    }
+    function toggleMobileNav() {
+        const isOpen = document.body.classList.toggle('mobile-nav-open');
+        mobileMenuButton?.setAttribute('aria-expanded', String(isOpen));
+        mobileMenuButton?.setAttribute('aria-label', isOpen ? 'Закрыть меню' : 'Открыть меню');
+        if (isOpen) document.querySelector('.sidebar-close')?.focus();
+    }
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && document.body.classList.contains('mobile-nav-open')) {
+            closeMobileNav(true);
+        }
+    });
+    document.querySelectorAll('.sidebar a').forEach(link => link.addEventListener('click', closeMobileNav));
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 768) closeMobileNav();
+    });
     </script>
     {% block scripts %}{% endblock %}
 </body>
