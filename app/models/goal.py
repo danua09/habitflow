@@ -1,5 +1,6 @@
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone
 from app.extensions import db
+from app.clock import today, local_date
 
 goal_habits = db.Table(
     'goal_habits',
@@ -28,15 +29,15 @@ class Goal(db.Model):
         habits = self.habits.all()
         if not habits:
             return 0
-        start = self.created_at.date() if self.created_at else date.today()
-        totals = [h.completion_between(start, date.today()) for h in habits]
+        start = local_date(self.created_at) if self.created_at else today()
+        totals = [h.completion_between(start, today()) for h in habits]
         done = sum(item[0] for item in totals)
         scheduled = sum(item[1] for item in totals)
         return round(done / scheduled * 100, 1) if scheduled else 0
 
     @property
     def is_overdue(self):
-        return self.deadline and self.deadline < date.today() and self.status == 'active'
+        return self.deadline and self.deadline < today() and self.status == 'active'
 
     def __repr__(self):
         return f'<Goal {self.title}>'

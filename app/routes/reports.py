@@ -1,12 +1,13 @@
 import io
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import timedelta
 from flask import Blueprint, render_template, Response
 from flask_login import login_required, current_user
 from app.models.habit import Habit
 from app.models.habit_log import HabitLog
 from app.models.achievement import UserAchievement
 from app.models.goal import Goal
+from app.clock import today as local_today
 
 reports_bp = Blueprint('reports', __name__, url_prefix='/reports')
 
@@ -15,11 +16,8 @@ def _get_period_stats(user_id, start, end):
     habits = Habit.query.filter_by(user_id=user_id, is_archived=False).all()
     total_possible = 0
     total_done = 0
-    day_map = {0: 'mon', 1: 'tue', 2: 'wed', 3: 'thu', 4: 'fri', 5: 'sat', 6: 'sun'}
-
     current = start
     while current <= end:
-        day_key = day_map[current.weekday()]
         for h in habits:
             if current >= h._start_date() and h.is_scheduled_on(current):
                 total_possible += 1
@@ -34,7 +32,7 @@ def _get_period_stats(user_id, start, end):
 @reports_bp.route('/')
 @login_required
 def index():
-    today = date.today()
+    today = local_today()
     habits = current_user.habits.filter_by(is_archived=False).all()
 
     week_start = today - timedelta(days=today.weekday())
@@ -124,7 +122,7 @@ def _forecast_goals(user_id):
     forecasts = []
     for g in goals:
         progress = g.progress
-        days_left = (g.deadline - date.today()).days if g.deadline else None
+        days_left = (g.deadline - local_today()).days if g.deadline else None
         forecasts.append({'goal': g, 'progress': progress, 'days_left': days_left})
     return forecasts
 
@@ -134,7 +132,7 @@ def _forecast_goals(user_id):
 def generate_pdf():
     from fpdf import FPDF
 
-    today = date.today()
+    today = local_today()
     habits = current_user.habits.filter_by(is_archived=False).all()
 
     month_start = today.replace(day=1)

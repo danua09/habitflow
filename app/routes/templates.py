@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
+import re
 from app.extensions import db
 from app.models.template import HabitTemplate, TemplateHabit
 from app.models.habit import Habit
@@ -31,18 +32,26 @@ def create():
         color = request.form.get('color', '#f59e0b')
         is_public = 'is_public' in request.form and current_user.is_moderator
 
-        if not name:
-            flash('Название обязательно.', 'danger')
+        if not name or len(name) > 100 or len(description) > 500 or len(icon) > 50 or not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
+            flash('Проверьте название, описание, иконку и цвет шаблона.', 'danger')
             return redirect(url_for('templates.create'))
 
         habit_names = request.form.getlist('habit_name')
         habit_frequencies = request.form.getlist('habit_frequency')
+        habit_colors = request.form.getlist('habit_color')
+        if not 1 <= sum(bool(item.strip()) for item in habit_names) <= 20:
+            flash('Добавьте от 1 до 20 привычек.', 'danger')
+            return redirect(url_for('templates.create'))
         for i, h_name in enumerate(habit_names):
             freq = habit_frequencies[i] if i < len(habit_frequencies) else 'daily'
             days = request.form.getlist(f'habit_days_{i}')
-            if h_name.strip() and (freq not in ('daily', 'weekly') or
-                                   (freq == 'weekly' and (not days or any(d not in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun') for d in days)))):
-                flash('Для привычки по дням недели выберите дни.', 'danger')
+            item_color = habit_colors[i] if i < len(habit_colors) else '#0d6efd'
+            if h_name.strip() and (len(h_name.strip()) > 100 or
+                                   not re.fullmatch(r'#[0-9a-fA-F]{6}', item_color) or
+                                   freq not in ('daily', 'weekly') or
+                                   (freq == 'weekly' and (not days or len(days) != len(set(days)) or
+                                    any(d not in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun') for d in days)))):
+                flash('Проверьте название, цвет и расписание привычки.', 'danger')
                 return redirect(url_for('templates.create'))
 
         template = HabitTemplate(
@@ -51,8 +60,6 @@ def create():
         )
         db.session.add(template)
         db.session.flush()
-
-        habit_colors = request.form.getlist('habit_color')
 
         for i, h_name in enumerate(habit_names):
             h_name = h_name.strip()

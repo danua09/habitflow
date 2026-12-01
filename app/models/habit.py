@@ -1,5 +1,6 @@
-from datetime import datetime, timezone, date, timedelta
+from datetime import datetime, timezone, timedelta
 from app.extensions import db
+from app.clock import today, local_date
 
 
 class Habit(db.Model):
@@ -35,7 +36,7 @@ class Habit(db.Model):
         )
 
     def change_schedule(self, frequency, target_days, effective_date=None):
-        effective_date = effective_date or date.today()
+        effective_date = effective_date or today()
         target_days = list(target_days or []) if frequency == 'weekly' else []
         if self.frequency == frequency and (self.target_days or []) == target_days:
             return
@@ -53,7 +54,7 @@ class Habit(db.Model):
         self.target_days = target_days
 
     def _start_date(self):
-        return self.created_at.date() if self.created_at else date.today()
+        return local_date(self.created_at) if self.created_at else today()
 
     def completion_between(self, start, end):
         from app.models.habit_log import HabitLog
@@ -67,10 +68,10 @@ class Habit(db.Model):
         return len(scheduled & completed), len(scheduled)
 
     def current_streak(self):
-        today = date.today()
+        current_day = today()
         start = self._start_date()
         completed = {log.date for log in self.logs.filter_by(completed=True).all()}
-        current = today
+        current = current_day
         if current not in completed:
             current -= timedelta(days=1)
         streak = 0
@@ -89,7 +90,7 @@ class Habit(db.Model):
                 .all())
         if not logs:
             return 0
-        completed = {log.date for log in logs if self._start_date() <= log.date <= date.today()}
+        completed = {log.date for log in logs if self._start_date() <= log.date <= today()}
         if not completed:
             return 0
         best = current = 0
@@ -102,10 +103,10 @@ class Habit(db.Model):
         return best
 
     def completion_rate(self, days=30):
-        today = date.today()
+        current_day = today()
         if days <= 0:
             return 0
-        done, scheduled = self.completion_between(today - timedelta(days=days - 1), today)
+        done, scheduled = self.completion_between(current_day - timedelta(days=days - 1), current_day)
         return round(done / scheduled * 100, 1) if scheduled else 0
 
     def __repr__(self):

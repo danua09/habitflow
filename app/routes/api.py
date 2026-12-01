@@ -8,6 +8,7 @@ from app.models.habit import Habit
 from app.models.habit_log import HabitLog
 from app.models.category import Category
 from app.models.achievement import Achievement, UserAchievement
+from app.clock import today as local_today
 
 api_bp = Blueprint('api', __name__, url_prefix='/api/v1')
 
@@ -25,7 +26,7 @@ def validate_habit(data, user, habit=None):
     if not isinstance(description, str) or len(description) > 500:
         return 'Описание должно быть строкой длиной до 500 символов'
     frequency = data.get('frequency', habit.frequency if habit else 'daily')
-    days = data.get('target_days', habit.target_days if habit else []) or []
+    days = data.get('target_days', habit.target_days if habit else [])
     if frequency not in ('daily', 'weekly'):
         return 'Недопустимая периодичность'
     if not isinstance(days, list) or any(not isinstance(d, str) or d not in ('mon','tue','wed','thu','fri','sat','sun') for d in days) or len(days) != len(set(days)):
@@ -112,8 +113,9 @@ def create_habit(user):
         description=data.get('description', ''),
         category_id=category_id,
         frequency=data.get('frequency', 'daily'),
-        target_days=data.get('target_days', []),
+        target_days=data.get('target_days', []) if data.get('frequency', 'daily') == 'weekly' else [],
         color=data.get('color', '#0d6efd'),
+        is_archived=data.get('is_archived', False),
     )
     db.session.add(habit)
     db.session.commit()
@@ -186,12 +188,14 @@ def check_habit(user, habit_id):
         data = {}
     if not isinstance(data, dict):
         return jsonify({'error': 'Ожидается JSON-объект'}), 400
-    check_date = date.today()
-    if data.get('date'):
+    check_date = local_today()
+    if 'date' in data:
         try:
             check_date = date.fromisoformat(data['date'])
         except (ValueError, TypeError):
             return jsonify({'error': 'Неверный формат даты'}), 400
+    if habit.is_archived or check_date < habit._start_date() or check_date > local_today() or not habit.is_scheduled_on(check_date):
+        return jsonify({'error': 'Привычка не запланирована на эту дату'}), 400
 
     existing = HabitLog.query.filter_by(habit_id=habit.id, date=check_date).first()
     if existing:
@@ -219,8 +223,8 @@ def uncheck_habit(user, habit_id):
         data = {}
     if not isinstance(data, dict):
         return jsonify({'error': 'Ожидается JSON-объект'}), 400
-    check_date = date.today()
-    if data.get('date'):
+    check_date = local_today()
+    if 'date' in data:
         try:
             check_date = date.fromisoformat(data['date'])
         except (ValueError, TypeError):
@@ -239,17 +243,14 @@ def uncheck_habit(user, habit_id):
 @api_bp.route('/stats')
 @token_required
 def stats(user):
-    today_date = date.today()
+    today_date = local_today()
     habits = user.habits.filter_by(is_archived=False).all()
-    day_map = {0: 'mon', 1: 'tue', 2: 'wed', 3: 'thu', 4: 'fri', 5: 'sat', 6: 'sun'}
-    current_day = day_map[today_date.weekday()]
-
     today_total = 0
     today_completed = 0
     habit_stats = []
 
     for h in habits:
-        is_today = h.frequency == 'daily' or (h.frequency == 'weekly' and current_day in (h.target_days or []))
+        is_today = h.is_scheduled_on(today_date)
         if is_today:
             today_total += 1
             if h.is_completed_on(today_date):

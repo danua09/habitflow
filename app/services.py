@@ -1,9 +1,9 @@
-from datetime import date
 from app.extensions import db
 from app.models.achievement import Achievement, UserAchievement
 from app.models.notification import Notification
 from app.models.habit import Habit
 from app.models.habit_log import HabitLog
+from app.clock import today
 
 
 ACHIEVEMENT_DEFINITIONS = [
@@ -90,13 +90,10 @@ def check_achievements_on_complete(user_id):
         if streak >= 100:
             grant_achievement(user_id, 'streak_100')
 
-    today_date = date.today()
-    day_map = {0: 'mon', 1: 'tue', 2: 'wed', 3: 'thu', 4: 'fri', 5: 'sat', 6: 'sun'}
-    current_day = day_map[today_date.weekday()]
-
+    today_date = today()
     today_habits = []
     for h in habits:
-        if h.frequency == 'daily' or (h.frequency == 'weekly' and current_day in (h.target_days or [])):
+        if h.is_scheduled_on(today_date):
             today_habits.append(h)
 
     if today_habits and all(h.is_completed_on(today_date) for h in today_habits):

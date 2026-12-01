@@ -22,6 +22,7 @@ def database_url():
 
 
 class Config:
+    APP_TIMEZONE = os.environ.get('APP_TIMEZONE', 'Europe/Minsk')
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-key')
     SQLALCHEMY_DATABASE_URI = database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False

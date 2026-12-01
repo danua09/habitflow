@@ -1,9 +1,10 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from flask import Blueprint, render_template, redirect, url_for, flash, jsonify, request
 from flask_login import login_required, current_user
 from app.extensions import db
 from app.models.habit import Habit
 from app.models.habit_log import HabitLog
+from app.clock import today as local_today
 
 tracking_bp = Blueprint('tracking', __name__, url_prefix='/tracking')
 
@@ -11,14 +12,11 @@ tracking_bp = Blueprint('tracking', __name__, url_prefix='/tracking')
 @tracking_bp.route('/today')
 @login_required
 def today():
-    today_date = date.today()
-    day_map = {0: 'mon', 1: 'tue', 2: 'wed', 3: 'thu', 4: 'fri', 5: 'sat', 6: 'sun'}
-    current_day = day_map[today_date.weekday()]
-
+    today_date = local_today()
     habits = current_user.habits.filter_by(is_archived=False).all()
     today_habits = []
     for h in habits:
-        if h.frequency == 'daily' or (h.frequency == 'weekly' and current_day in (h.target_days or [])):
+        if h.is_scheduled_on(today_date):
             today_habits.append({
                 'habit': h,
                 'completed': h.is_completed_on(today_date),
@@ -37,7 +35,12 @@ def today():
 @login_required
 def check(habit_id):
     habit = Habit.query.filter_by(id=habit_id, user_id=current_user.id).first_or_404()
-    check_date = date.today()
+    check_date = local_today()
+    if habit.is_archived or not habit.is_scheduled_on(check_date):
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify(success=False, error='Сегодня привычка не запланирована.'), 400
+        flash('Сегодня привычка не запланирована.', 'warning')
+        return redirect(url_for('tracking.today'))
 
     existing = HabitLog.query.filter_by(habit_id=habit.id, date=check_date).first()
     if not existing:
@@ -59,7 +62,7 @@ def check(habit_id):
 @login_required
 def uncheck(habit_id):
     habit = Habit.query.filter_by(id=habit_id, user_id=current_user.id).first_or_404()
-    check_date = date.today()
+    check_date = local_today()
 
     log = HabitLog.query.filter_by(habit_id=habit.id, date=check_date).first()
     if log:
@@ -76,7 +79,7 @@ def uncheck(habit_id):
 def calendar(habit_id):
     habit = Habit.query.filter_by(id=habit_id, user_id=current_user.id).first_or_404()
 
-    end_date = date.today()
+    end_date = local_today()
     start_date = end_date - timedelta(days=365)
 
     logs = HabitLog.query.filter(

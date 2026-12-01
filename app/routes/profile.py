@@ -58,7 +58,9 @@ def change_password():
 @profile_bp.route('/theme', methods=['POST'])
 @login_required
 def change_theme():
-    data = request.get_json()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Ожидается JSON-объект'}), 400
     theme = data.get('theme', 'light')
     if theme not in ('light', 'dark'):
         theme = 'light'

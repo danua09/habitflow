@@ -50,6 +50,7 @@ def search():
         users = User.query.filter(
             User.id != current_user.id,
             User.is_public == True,
+            User.is_active_user == True,
             (User.username.ilike(f'%{q}%') | User.email.ilike(f'%{q}%')),
         ).limit(20).all()
     return render_template('social/search.html', users=users, query=q)
@@ -62,7 +63,7 @@ def add_friend(user_id):
         flash('Нельзя добавить себя.', 'danger')
         return redirect(url_for('social.index'))
 
-    target = User.query.get_or_404(user_id)
+    target = User.query.filter_by(id=user_id, is_public=True, is_active_user=True).first_or_404()
 
     existing = Friendship.query.filter(
         ((Friendship.user_id == current_user.id) & (Friendship.friend_id == user_id)) |
@@ -89,7 +90,7 @@ def add_friend(user_id):
 @login_required
 def accept_friend(friendship_id):
     f = Friendship.query.get_or_404(friendship_id)
-    if f.friend_id != current_user.id:
+    if f.friend_id != current_user.id or f.status != 'pending':
         flash('Нет прав.', 'danger')
         return redirect(url_for('social.index'))
 
@@ -110,7 +111,7 @@ def accept_friend(friendship_id):
 @login_required
 def reject_friend(friendship_id):
     f = Friendship.query.get_or_404(friendship_id)
-    if f.friend_id != current_user.id:
+    if f.friend_id != current_user.id or f.status != 'pending':
         flash('Нет прав.', 'danger')
         return redirect(url_for('social.index'))
 
@@ -139,7 +140,7 @@ def remove_friend(user_id):
 @login_required
 def public_profile(user_id):
     user = User.query.get_or_404(user_id)
-    if not user.is_public and user.id != current_user.id:
+    if not user.is_active_user or (not user.is_public and user.id != current_user.id):
         flash('Профиль закрыт.', 'info')
         return redirect(url_for('social.index'))
 

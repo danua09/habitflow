@@ -1,10 +1,11 @@
 import csv
 import io
-from datetime import date, timedelta
-from flask import Blueprint, render_template, request, Response
+from datetime import timedelta
+from flask import Blueprint, render_template, request, Response, abort
 from flask_login import login_required, current_user
 from app.models.habit import Habit
 from app.models.habit_log import HabitLog
+from app.clock import today as local_today
 
 stats_bp = Blueprint('stats', __name__, url_prefix='/stats')
 
@@ -12,16 +13,13 @@ stats_bp = Blueprint('stats', __name__, url_prefix='/stats')
 @stats_bp.route('/')
 @login_required
 def dashboard():
-    today_date = date.today()
+    today_date = local_today()
     habits = current_user.habits.filter_by(is_archived=False).all()
 
     today_completed = 0
     today_total = 0
-    day_map = {0: 'mon', 1: 'tue', 2: 'wed', 3: 'thu', 4: 'fri', 5: 'sat', 6: 'sun'}
-    current_day = day_map[today_date.weekday()]
-
     for h in habits:
-        if h.frequency == 'daily' or (h.frequency == 'weekly' and current_day in (h.target_days or [])):
+        if h.is_scheduled_on(today_date):
             today_total += 1
             if h.is_completed_on(today_date):
                 today_completed += 1
@@ -32,9 +30,8 @@ def dashboard():
         d = week_start + timedelta(days=i)
         completed = 0
         total = 0
-        day_key = day_map[d.weekday()]
         for h in habits:
-            if d >= h._start_date() and h.is_scheduled_on(d):
+            if d <= today_date and d >= h._start_date() and h.is_scheduled_on(d):
                 total += 1
                 if h.is_completed_on(d):
                     completed += 1
@@ -61,8 +58,11 @@ def dashboard():
 def habit_detail(habit_id):
     habit = Habit.query.filter_by(id=habit_id, user_id=current_user.id).first_or_404()
 
-    days = int(request.args.get('days', 30))
-    today_date = date.today()
+    raw_days = request.args.get('days')
+    if raw_days is not None and raw_days not in ('7', '30', '90'):
+        abort(400)
+    days = int(raw_days) if raw_days else 30
+    today_date = local_today()
     daily_data = []
     for i in range(days - 1, -1, -1):
         d = today_date - timedelta(days=i)
@@ -83,7 +83,7 @@ def habit_detail(habit_id):
 @login_required
 def export_csv():
     habits = current_user.habits.filter_by(is_archived=False).all()
-    today_date = date.today()
+    today_date = local_today()
     start = today_date - timedelta(days=89)
 
     output = io.StringIO()
