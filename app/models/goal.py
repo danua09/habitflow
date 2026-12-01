@@ -26,7 +26,7 @@ class Goal(db.Model):
 
     @property
     def progress(self):
-        habits = self.habits.all()
+        habits = self.habits.filter_by(is_archived=False).all()
         if not habits:
             return 0
         start = local_date(self.created_at) if self.created_at else today()

@@ -129,6 +129,18 @@ def test_core_user_journey(client):
     assert db.session.get(Habit, habit.id).is_archived
 
 
+def test_active_goal_excludes_archived_habit_from_progress(app, user, habit):
+    habit.created_at = datetime.now(timezone.utc)
+    goal = Goal(user_id=user.id, title='Active goal')
+    goal.habits.append(habit)
+    db.session.add_all([goal, HabitLog(habit_id=habit.id, date=today())])
+    db.session.commit()
+    assert goal.progress == 100
+    habit.is_archived = True
+    db.session.commit()
+    assert goal.progress == 0
+
+
 def test_api_create_habit_honors_archive_and_rejects_bad_days(client, user):
     token = user.generate_api_token()
     db.session.commit()
