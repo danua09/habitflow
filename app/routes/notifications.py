@@ -2,8 +2,17 @@ from flask import Blueprint, render_template, redirect, url_for, jsonify, reques
 from flask_login import login_required, current_user
 from app.extensions import db
 from app.models.notification import Notification
+from app.services import get_unread_count
 
 notifications_bp = Blueprint('notifications', __name__, url_prefix='/notifications')
+
+
+@notifications_bp.route('/count')
+@login_required
+def count():
+    response = jsonify(unread_count=get_unread_count(current_user.id))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @notifications_bp.route('/')

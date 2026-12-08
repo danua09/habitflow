@@ -93,7 +93,8 @@
                         <i class="bi bi-moon-fill theme-icon-dark"></i>
                         <i class="bi bi-sun-fill theme-icon-light"></i>
                     </button>
-                    <a href="{{ url_for('notifications.index') }}" class="notif-bell" title="Уведомления">
+                    <a href="{{ url_for('notifications.index') }}" class="notif-bell" title="Уведомления"
+                       data-count-url="{{ url_for('notifications.count') }}" aria-label="Уведомления{% if unread_notifications %}: {{ unread_notifications }} непрочитанных{% endif %}">
                         <i class="bi bi-bell"></i>
                         {% if unread_notifications > 0 %}
                             <span class="notif-badge">{{ unread_notifications }}</span>
@@ -173,6 +174,9 @@
         if (window.innerWidth > 768) closeMobileNav();
     });
     </script>
+    {% if current_user.is_authenticated %}
+    <script src="{{ url_for('static', filename='js/notifications.js') }}"></script>
+    {% endif %}
     {% block scripts %}{% endblock %}
 </body>
 </html>
